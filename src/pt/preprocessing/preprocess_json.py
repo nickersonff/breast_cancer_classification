@@ -4,6 +4,7 @@ import os
 import json
 from src.pt.preprocessing.preprocess_dicom import dicom_preprocess
 from typing import Dict
+import logging
 
 def load_datalist(filename, data_list_key="train", base_dir=""):
     with open(filename, "r") as f:

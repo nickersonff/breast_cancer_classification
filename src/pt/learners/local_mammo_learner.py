@@ -8,6 +8,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+from logging import config
 from typing import Dict
 import logging
 import os
@@ -158,7 +159,8 @@ class MammoLearner():
         labels = np.array([item['label'] for item in self.datalist])
         label_counts = Counter(labels)
         logging.info(f"DATASET - Contagem de Rótulos: {dict(label_counts)}")
-        
+
+        """
         # 2. APLICAÇÃO DO UNDERSAMPLING SOMENTE NO TREINO DO FOLD ATUAL
         # O 'sampling_strategy='auto'' iguala a classe majoritária à minoritária
         rus = RandomUnderSampler(sampling_strategy='auto', random_state=42)
@@ -171,15 +173,16 @@ class MammoLearner():
         label_counts = Counter([item['label'] for item in balanced_data])
         logging.info(f"DATASET balanceado: {dict(label_counts)}")
 
-
         indices = np.arange(len(balanced_data))
         labels = np.array([item['label'] for item in balanced_data])
+        """
+
         # Extrai o ID do paciente de cada dicionário para formar os grupos
-        groups = np.array([item['patient_id'] for item in balanced_data])
+        groups = np.array([item['patient_id'] for item in self.datalist])
 
         # 3. Configura o GroupKFold (garante que o mesmo patient_id não se repita entre treino e validação)
-        n_splits = 5
-        gkf = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
+        n_splits = self.config['hyperparameters'].get('n-fold', 5)
+        gkf = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=42)
 
         # 4. Loop de Validação Cruzada
         # Note que passamos 'groups' no método .split()
@@ -187,8 +190,8 @@ class MammoLearner():
             logging.info(f"\n--- Início do Fold {fold + 1}/{n_splits} ---")
             logging.info(f"Treino: {len(train_idx)} amostras, Validação: {len(val_idx)} amostras")
             # Cria as sub-listas de dicionários para este fold
-            fold_train_data = [balanced_data[i] for i in train_idx]
-            fold_val_data = [balanced_data[i] for i in val_idx]
+            fold_train_data = [self.datalist[i] for i in train_idx]
+            fold_val_data = [self.datalist[i] for i in val_idx]
             #train_npy_paths = [item['npy'] for item in fold_train_data]
             train_labels = [item['label'] for item in fold_train_data]
             #val_npy_paths = [item['npy'] for item in fold_val_data]

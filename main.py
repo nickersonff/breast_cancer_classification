@@ -6,7 +6,7 @@ from src.pt.orchestrator import architecture_pipeline, preprocessing, pipelines
 from datetime import datetime
 import time
 from src.pt.utils.constants import Constants
-from src.pt.utils.test_parser import tester
+from pt.tests.test_parser import tester
 
 # Resolve the absolute path of the script's directory (Project Root)
 PROJECT_ROOT = Constants.get_absolute_project_path()

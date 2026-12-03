@@ -4,12 +4,13 @@
 hyperparameters:
   lr: 0.0001
   aggregation_epochs: 60
-  batch_size: 32
+  batch_size: 16
   num_classes: 2
-  architecture: "resnet"
+  architecture: "ensemble" # Options: 'resnet', 'resnet50', 'resnet152, 'vgg', 'efficientnet', 'densenet', 'fccs-net', 'bilstm', 'ensemble'
   num_pipelines: 25
   preprocess: False
   task: "architecture" # Options: "preprocess", "pipelines", "architecture"
+  n-fold: 5
   
 
 # ==============================================================================
@@ -57,8 +58,9 @@ io_dirs:
 
 dataset_config:
   databases: # Options: "cbis-ddsm",  "vindr"
-    - {"name": "cbis-ddsm", "metadata_file": "data/metadata/cbis-ddsm/metadata_cbis_ddsm.csv"}
-    #- {"name": "vindr", "metadata_file": "data/metadata/vindr/breast-level_annotations_manufactures.csv"}
+    #- {"name": "cbis-ddsm", "metadata_file": "data/metadata/cbis-ddsm/metadata_cbis_ddsm.csv"}
+    - {"name": "vindr", "metadata_file": "data/metadata/vindr/breast-level_annotations_manufactures.csv"}
   manufacturers: # Options: "planmed", "ims", "siemens"
     - "siemens"
-  group_birads: True 
+  group_birads: True
+  undersample: True

@@ -1,3 +1,9 @@
 requirements-old.txt
 logs/*
 runs/*
+data/vindr/*
+data/cbis-ddsm/*
+*.py[cod]
+__pycache__/
+*.dcm
+*.npy

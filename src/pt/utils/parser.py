@@ -4,6 +4,8 @@ import os
 import pandas as pd
 from src.pt.utils.constants import Constants
 import logging
+from collections import Counter
+from imblearn.under_sampling import RandomUnderSampler
 
 # --- Classe Base (Interface) ---
 class BaseDatasetParser(ABC):
@@ -54,6 +56,22 @@ class VinDrParser(BaseDatasetParser):
 
         data_list = []
         group_birads = self.config['dataset_config'].get('group_birads', True)
+        if group_birads:
+            df['breast_birads'] = df['breast_birads'].apply(self.make_grouping_birads)
+
+        undersample = self.config['dataset_config'].get('undersample', True)
+        if undersample:
+            # 1. Contagem de Rótulos no DataFrame
+            label_counts = Counter(df['breast_birads'])
+            logging.info(f"DATASET - Contagem de Rótulos: {dict(label_counts)}")
+
+            # 2. APLICAÇÃO DO UNDERSAMPLING NO DATAFRAME
+            rus = RandomUnderSampler(sampling_strategy='auto', random_state=42)
+
+            # O fit_resample recebe o DataFrame inteiro (X) e a coluna target (y)
+            # Retorna o DataFrame já filtrado mantendo todas as colunas originais
+            df_balanced, _ = rus.fit_resample(df, df['breast_birads'])
+            df = df_balanced
 
         for _, row in df.iterrows():
             file_name = f"{row['study_id']}_{row['image_id']}.npy"
@@ -62,7 +80,8 @@ class VinDrParser(BaseDatasetParser):
             sample_info = {
                 'npy': file_name,
                 'dicom': os.path.join(dicom_root, dicom_file),
-                'label': self.make_grouping_birads((row['breast_birads'])) if group_birads else (row['breast_birads']-1),
+                #'label': self.make_grouping_birads((row['breast_birads'])) if group_birads else (row['breast_birads']-1),
+                'label': row['breast_birads'],
                 'patient_id': row.get('study_id', None),
                 'view': row.get('view_position', None),
                 'laterality': row.get('laterality', None),
@@ -87,6 +106,24 @@ class CBISDDSMParser(BaseDatasetParser):
         df = self.birads_cleaner(df, column_name='assessment')
         data_list = []
         group_birads = self.config['dataset_config'].get('group_birads', True)
+        if group_birads:
+            df['assessment'] = df['assessment'].apply(self.make_grouping_birads)
+
+        undersample = self.config['dataset_config'].get('undersample', True)
+        if undersample:
+            # 1. Contagem de Rótulos no DataFrame
+            label_counts = Counter(df['assessment'])
+            logging.info(f"DATASET - Contagem de Rótulos: {dict(label_counts)}")
+
+            # 2. APLICAÇÃO DO UNDERSAMPLING NO DATAFRAME
+            rus = RandomUnderSampler(sampling_strategy='auto', random_state=42)
+
+            # O fit_resample recebe o DataFrame inteiro (X) e a coluna target (y)
+            # Retorna o DataFrame já filtrado mantendo todas as colunas originais
+            df_balanced, _ = rus.fit_resample(df, df['assessment'])
+            df = df_balanced
+
+
         for _, row in df.iterrows():
             dicom_root = self.config['io_dirs'].get('dicom_root_DDSM')
             dir_name = row['image file path'].split('/')[0]
@@ -95,7 +132,8 @@ class CBISDDSMParser(BaseDatasetParser):
             sample_info = {
                 'npy': file_name,
                 'dicom': dicom_file[0],
-                'label': self.make_grouping_birads(row['assessment']) if group_birads else (row['assessment']-1),
+                #'label': self.make_grouping_birads(row['assessment']) if group_birads else (row['assessment']-1),
+                'label': row['assessment'],
                 'patient_id': row.get('patient_id', None),
                 'view': row.get('image view', None),
                 'laterality': row.get('left or right breast', None),

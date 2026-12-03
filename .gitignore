@@ -7,3 +7,4 @@ data/cbis-ddsm/*
 __pycache__/
 *.dcm
 *.npy
+__init__.py

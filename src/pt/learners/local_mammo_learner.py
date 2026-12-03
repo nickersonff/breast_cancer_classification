@@ -8,7 +8,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from logging import config
 from typing import Dict
 import logging
 import os
@@ -181,8 +180,8 @@ class MammoLearner():
         groups = np.array([item['patient_id'] for item in self.datalist])
 
         # 3. Configura o GroupKFold (garante que o mesmo patient_id não se repita entre treino e validação)
-        n_splits = self.config['hyperparameters'].get('n-fold', 5)
-        gkf = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=42)
+        n_splits = 5
+        gkf = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
 
         # 4. Loop de Validação Cruzada
         # Note que passamos 'groups' no método .split()

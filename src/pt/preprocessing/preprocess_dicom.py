@@ -37,8 +37,8 @@ def dicom_preprocess(dicom_file, save_prefix, norm="", filter="", size=224, man=
 
         dc_tags = ""
         curr_img = ds.pixel_array.astype(np.float32)
-        #curr_img = crop(curr_img)
-        #curr_img = cv2.hconcat([cv2.flip(curr_img,1), curr_img]) 
+        curr_img = crop(curr_img)
+        #merged = cv2.hconcat([cv2.flip(curr_img,1), curr_img]) 
         fabricante = True
 
         try:
@@ -101,28 +101,13 @@ def dicom_preprocess(dicom_file, save_prefix, norm="", filter="", size=224, man=
             axis=-1,
         )
 
-        
-
         # Save output file        
         os.makedirs(os.path.dirname(save_prefix), exist_ok=True)        
         np.save(save_prefix + ".npy", curr_img.astype(np.float32))
-
-        curr_img = (curr_img - np.min(curr_img))/ (np.max(curr_img) - np.min(curr_img))
-        curr_img *= 255
-        cv2.imwrite(save_prefix + ".jpg", curr_img.astype(np.uint8))
-
+            
     except BaseException as e:
         print(f"[WARNING] Reading {dicom_file} failed with Exception: {e}")
         return False, f"{dicom_file} failed"
 
     return True, dc_tags
 
-if __name__ == "__main__":
-    
-    dicom_file = "data/liga/IM-49379-0016.dcm"
-    save_prefix = "data/liga/jpg/IM-49379-0016"
-    #norm = "z-score"
-    #filter = "CLAHE"
-    #size = 1024
-    #man = "SIEMENS"
-    dicom_preprocess(dicom_file, save_prefix, size=None)

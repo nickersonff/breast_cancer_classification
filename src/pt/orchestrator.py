@@ -33,17 +33,12 @@ def _run_single_train(
 ) -> tuple[float | None, float | None, float | None, float | None]:
     info(f"Testing MammoLearner...model: {cnn} / batch: {batch}")
     learner = MammoLearner(
-        dataset_root=dataset_root,
-        datalist_prefix=datalist_prefix,
         conf=config,
         datalist=datalist_prefix,
         aggregation_epochs=int(config["hyperparameters"].get("aggregation_epochs", 60)),
         lr=float(config["hyperparameters"].get("lr", 0.001)),
         batch_size=batch,
-        architecture=cnn,
-        train_datalist=train_datalist,
-        valid_datalist=valid_datalist,
-        run_name=run_name,
+        architecture=cnn
     )
     info("test initialize...")
     learner.initialize()
@@ -259,6 +254,7 @@ def architecture_pipeline(config: dict[str, Any]) -> None:
         )
         records = {"train": paired, "test": []}
     else:
+        
         preprocess_db(
             out_path=out_path,
             size=1024,

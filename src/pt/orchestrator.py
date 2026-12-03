@@ -1,9 +1,10 @@
+import logging
 import random
 from json import dump
 from logging import info
 from os import makedirs
 from os.path import basename, join
-from typing import Any
+from typing import Any, Dict
 
 from matplotlib.pyplot import boxplot, close, figure, savefig, title, xticks, ylabel
 
@@ -27,9 +28,6 @@ def _run_single_train(
     fold: int | None = None,
     batch: int = 64,
     cnn: str = "resnet",
-    train_datalist: list[dict[str, str | int]] | None = None,
-    valid_datalist: list[dict[str, str | int]] | None = None,
-    run_name: str = "default",
 ) -> tuple[float | None, float | None, float | None, float | None]:
     info(f"Testing MammoLearner...model: {cnn} / batch: {batch}")
     learner = MammoLearner(
@@ -43,13 +41,13 @@ def _run_single_train(
     info("test initialize...")
     learner.initialize()
     info("test train...")
-    learner.train(train_loader=learner.train_loader)
+    learner.train()
     learner.save_model("final-model.safetensors")
-    metrics = learner.local_valid(
-        valid_loader=learner.valid_loader, is_final=True, fold=fold
-    )
+    #metrics = learner.local_valid(
+    #    valid_loader=learner.valid_loader, is_final=True, fold=fold
+    #)
     learner.writer.close()
-    return metrics
+    #return metrics
 
 
 def init_datalist_parser(config: dict[str, Any]) -> list[dict[str, Any]]:
@@ -66,28 +64,22 @@ def init_datalist_parser(config: dict[str, Any]) -> list[dict[str, Any]]:
     return datalist
 
 
-def run_train(
-    dataset_root: str,
-    datalist_prefix: str,
-    config: dict[str, Any],
-    batch: int = 64,
-    cnn: str = "resnet",
-    run_prefix: str | None = None,
-) -> tuple[float | None, float | None, float | None, float | None]:
-    global _run_sequence
-    if run_prefix is None:
-        _run_sequence += 1
-        run_prefix = (
-            f"{basename(datalist_prefix).replace('.json', '')}_run_{_run_sequence:02d}"
-        )
-    return _run_single_train(
-        dataset_root,
-        datalist_prefix,
-        config,
-        batch=batch,
-        cnn=cnn,
-        run_name=run_prefix,
+def run_train(dataset_root, datalist, batch=64, cnn='resnet', config: Dict = None):
+    info(f'Testing MammoLearner...model: {cnn} / batch: {batch}')
+    learner = MammoLearner(
+        datalist=datalist,
+        aggregation_epochs=config['hyperparameters'].get('aggregation_epochs', 60),
+        lr=config['hyperparameters'].get('lr', 0.001),
+        batch_size=batch,
+        architecture=cnn,
+        conf=config
     )
+    info("test initialize...")
+    learner.initialize()
+
+    info("test train...")
+    learner.train()
+    learner.save_model('final-model.pt')
 
 
 def preprocessing(
@@ -240,46 +232,26 @@ def pipelines(
         )
 
 
-def architecture_pipeline(config: dict[str, Any]) -> None:
-    datalist = init_datalist_parser(config)
-    out_path = join(PROJECT_ROOT, config["io_dirs"].get("preprocess_prefix", ""))
-    makedirs(out_path, exist_ok=True)
-    if str(config["hyperparameters"].get("architecture", "")).lower() == "mv_swin_t":
-        paired = preprocess_multiview_db(
-            out_path=out_path,
-            size=224,
-            norm="z-score",
-            filter="CLAHE",
-            datalist=datalist,
-        )
-        records = {"train": paired, "test": []}
-    else:
+def architecture_pipeline(config: Dict= None):
+    cnn = config['hyperparameters'].get('architecture')
+    debug_dataset_root = join(PROJECT_ROOT, config['io_dirs'].get('preprocess_prefix'))
+
+    #PEGA A LISTA DE DATASETS PARA TESTAR
+    debug_datalist = init_datalist_parser(config=config)
+    """
+    Z-SCORE NORMALIZATION PIPELINE - CLAHE - 1024 X 1024
+    """
+    info(f'**** Pipeline: Z-SCORE NORMALIZATION PIPELINE - CLAHE - 1024 X 1024 ****')
+    if config['hyperparameters'].get('preprocess', False):
+        preprocess_db(out_path=debug_dataset_root, 
+                      size=1024, 
+                      norm="z-score", 
+                      filter="CLAHE", 
+                      datalist=debug_datalist, 
+                      config=config)
         
-        preprocess_db(
-            out_path=out_path,
-            size=1024,
-            norm="z-score",
-            filter="CLAHE",
-            datalist=datalist,
-        )
-        records = {
-            "train": [
-                {
-                    "image": item["npy"],
-                    "label": item["label"],
-                    "patient_id": item["patient_id"],
-                }
-                for item in datalist
-            ],
-            "test": [],
-        }
-    manifest_path = join(out_path, "architecture.json")
-    with open(manifest_path, "w") as manifest_file:
-        dump(records, manifest_file, indent=2)
-    run_train(
-        out_path,
-        manifest_path,
-        config,
-        batch=int(config["hyperparameters"].get("batch_size", 16)),
-        cnn=str(config["hyperparameters"].get("architecture", "resnet")),
-    )
+    run_train(debug_dataset_root, 
+              debug_datalist, 
+              batch=config['hyperparameters'].get('batch_size', 16), 
+              cnn=cnn, 
+              config=config)

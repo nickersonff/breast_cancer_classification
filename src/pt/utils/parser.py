@@ -216,7 +216,7 @@ class CBISDDSMParser2Views(BaseDatasetParser):
             dicom_file = glob.glob(os.path.join(dicom_root, dir_name, "**", "*.dcm"), recursive=True)
             sample_info = {
                 'npy': file_name,
-                #'dicom': dicom_file[0],
+                'dicom': dicom_file[0],
                 'label': row['assessment'],
                 'patient_id': row.get('patient_id', None),
                 'view': row.get('image view', None),

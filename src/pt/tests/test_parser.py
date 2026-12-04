@@ -1,13 +1,12 @@
-
-
 from sklearn.model_selection import GroupKFold, StratifiedGroupKFold
-
 from src.pt.utils.constants import Constants
 from src.pt.orchestrator import init_datalist_parser
 import numpy as np
+from logging import INFO, FileHandler, Logger, StreamHandler, basicConfig, getLogger
+from sys import exit, stdout
+import logging
+import pandas as pd
 
-
-#if __name__ == "__main__":
 def tester():    
     config = Constants.get_config()
     datalist = init_datalist_parser(config=config)
@@ -30,6 +29,12 @@ def tester():
         fold_train_data = [datalist[i] for i in train_idx]
         fold_val_data = [datalist[i] for i in val_idx]
 
+        logging.info(f"Fold {fold + 1}: {len(fold_train_data)} amostras de treino, {len(fold_val_data)} amostras de validação.")
+
+        df = pd.DataFrame(fold_train_data)
+
+        logging.info(df)  # Exibe o primeiro item da lista de validação para inspeção
+
         train_npy_paths = [item['npy'] for item in fold_train_data]
         train_patient_ids = np.unique([item['patient_id'] for item in fold_train_data])
         train_labels = [item['label'] for item in fold_train_data]
@@ -45,3 +50,14 @@ def tester():
             print(common_patients)
         else:
             print("✅ Tudo certo! Não há vazamento de pacientes (nenhum ID se repete entre treino e validação).")
+
+
+if __name__ == "__main__":
+    basicConfig(
+        level=INFO,
+        format="[%(asctime)s] [%(levelname)s] %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+        handlers=[StreamHandler(stdout)],
+    )
+    logger: Logger = getLogger(__name__)
+    tester()

@@ -12,7 +12,6 @@ from typing import Dict
 import logging
 import os
 import numpy as np
-from sklearn.model_selection import StratifiedGroupKFold
 import torch
 import torch.optim as optim
 import torch.nn as nn
@@ -20,17 +19,13 @@ from sklearn.metrics import cohen_kappa_score, f1_score, matthews_corrcoef, roc_
 from torch.utils.tensorboard import SummaryWriter
 import matplotlib.pyplot as plt
 from pt.models.model_factory import ModelFactory
-from src.pt.utils.dataset_torch import BreastDataset
-import torchvision.transforms.v2 as T
-from torch.utils.data import DataLoader
-from collections import Counter
 from pt.metrics.metrics_mammo import MetricsTracker
-from imblearn.under_sampling import RandomUnderSampler
 
 class MammoLearner():
     def __init__(
         self,
-        datalist: str = None,
+        train_loader,
+        val_loader,
         aggregation_epochs: int = 1,
         lr: float = 1e-4,
         batch_size: int = 64,
@@ -41,7 +36,7 @@ class MammoLearner():
         super().__init__()
         # trainer init happens at the very beginning, only the basic info regarding the trainer is set here
         # the actual run has not started at this point
-        self.datalist = datalist
+        #self.datalist = datalist
         self.aggregation_epochs = aggregation_epochs
         self.lr = lr
         self.batch_size = batch_size
@@ -61,8 +56,8 @@ class MammoLearner():
         self.model = None
         self.optimizer = None
         self.criterion = None
-        self.transform_train = None
-        self.transform_valid = None
+        self.train_loader = train_loader
+        self.val_loader = val_loader
         self.sched = None
 
     def save_model(self, name="local_model.pt"):
@@ -72,47 +67,6 @@ class MammoLearner():
                      "epoch": self.epoch_global}
         model_path = os.path.join(self.config['io_dirs'].get('save_model_dir'), name)
         torch.save(save_dict, model_path) # change path
-
-    def build_transforms(self):
-        self.transform_train = T.Compose(
-        [
-            # Espera uma imagem já carregada em tensor no formato (C, H, W)
-            T.ToDtype(torch.float32, scale=False),
-            # RandRotated(range_x=pi/12, prob=0.5)
-            T.RandomApply(
-                [T.RandomRotation(degrees=(-15, 15))], p=0.5
-            ),  # pi/12 rads = 15 graus
-            # RandFlipd(spatial_axis=0, prob=0.5) -> Vertical Flip
-            T.RandomVerticalFlip(p=0.5),
-            # RandFlipd(spatial_axis=1, prob=0.5) -> Horizontal Flip
-            T.RandomHorizontalFlip(p=0.5),
-            # RandZoomd(min_zoom=0.9, max_zoom=1.1, prob=0.5)
-            T.RandomApply(
-                [
-                    T.RandomAffine(
-                        degrees=0, scale=(0.9, 1.1)
-                    )  # Zoom mantendo o tamanho
-                ],
-                p=0.5,
-            ),
-            # RandGaussianSmoothd(sigma_x/y/z=(0.5, 1.15), prob=0.15)
-            T.RandomApply(
-                [
-                    T.GaussianBlur(
-                        kernel_size=(5, 5), sigma=(0.5, 1.15)
-                    ) 
-                ],
-                p=0.15,
-            ),
-        ]
-        )
-
-        # 2. Transformações de Validação
-        self.transform_valid = T.Compose(
-            [
-                T.ToDtype(torch.float32, scale=False),
-            ]
-        )
 
     def build_model(self):
         self.model = ModelFactory.create_model(
@@ -152,86 +106,15 @@ class MammoLearner():
         for param_group in optimizer.param_groups:
             return param_group['lr']
 
-    def train(self):
-        #Faz o split com o stratified group k fold 
-        indices = np.arange(len(self.datalist)).reshape(-1, 1)
-        labels = np.array([item['label'] for item in self.datalist])
-        label_counts = Counter(labels)
-        logging.info(f"DATASET - Contagem de Rótulos: {dict(label_counts)}")
-
-        """
-        # 2. APLICAÇÃO DO UNDERSAMPLING SOMENTE NO TREINO DO FOLD ATUAL
-        # O 'sampling_strategy='auto'' iguala a classe majoritária à minoritária
-        rus = RandomUnderSampler(sampling_strategy='auto', random_state=42)
-        resampled_indices, _ = rus.fit_resample(indices, labels)
-        # 3. Filtra a lista de dicionários de treino usando os índices balanceados
-        balanced_data = [self.datalist[i[0]] for i in resampled_indices]
-        
-        # Opcional: Você pode contar para conferir se balanceou
-        # from collections import Counter
-        label_counts = Counter([item['label'] for item in balanced_data])
-        logging.info(f"DATASET balanceado: {dict(label_counts)}")
-
-        indices = np.arange(len(balanced_data))
-        labels = np.array([item['label'] for item in balanced_data])
-        """
-
-        # Extrai o ID do paciente de cada dicionário para formar os grupos
-        groups = np.array([item['patient_id'] for item in self.datalist])
-
-        # 3. Configura o GroupKFold (garante que o mesmo patient_id não se repita entre treino e validação)
-        n_splits = 5
-        gkf = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
-
-        # 4. Loop de Validação Cruzada
-        # Note que passamos 'groups' no método .split()
-        for fold, (train_idx, val_idx) in enumerate(gkf.split(indices, labels, groups)):
-            logging.info(f"\n--- Início do Fold {fold + 1}/{n_splits} ---")
-            logging.info(f"Treino: {len(train_idx)} amostras, Validação: {len(val_idx)} amostras")
-            # Cria as sub-listas de dicionários para este fold
-            fold_train_data = [self.datalist[i] for i in train_idx]
-            fold_val_data = [self.datalist[i] for i in val_idx]
-            #train_npy_paths = [item['npy'] for item in fold_train_data]
-            train_labels = [item['label'] for item in fold_train_data]
-            #val_npy_paths = [item['npy'] for item in fold_val_data]
-            val_labels = [item['label'] for item in fold_val_data]
-
-            #aplica o undersample aqui
-            # Prepara arrays auxiliares para o imblearn identificar os labels
-            train_indices = np.arange(len(fold_train_data)).reshape(-1, 1)
-            train_labels_array = np.array([item['label'] for item in fold_train_data])
-            
-            # 4. Extrai os caminhos e labels já balanceados para o Dataset do PyTorch
-            train_npy_paths = [item['npy'] for item in fold_train_data]
-            train_labels = [item['label'] for item in fold_train_data]
-            
-            # A validação continua 100% original e desbalanceada (refletindo o mundo real)
-            val_npy_paths = [item['npy'] for item in fold_val_data]
-            val_labels = [item['label'] for item in fold_val_data]
-
+    def train(self):        
             self.criterion = torch.nn.CrossEntropyLoss()
-
-            self.train_dataset = BreastDataset(train_npy_paths, train_labels, transform=self.transform_train)
-            self.valid_dataset = BreastDataset(val_npy_paths, val_labels, transform=self.transform_valid)
-
-            num_workers = self.config['dataloaders'].get('num_workers', 4)
-
-            train_loader = DataLoader(self.train_dataset, 
-                                    batch_size=self.batch_size, 
-                                    shuffle=True, 
-                                    num_workers=num_workers)
-            valid_loader = DataLoader(self.valid_dataset, 
-                                    batch_size=self.batch_size, 
-                                    shuffle=False, 
-                                    num_workers=num_workers)
             self.build_model()
             self.model = self.model.to(self.device)
             self.build_optimizer()
-            
             self.criterion = self.criterion.to(self.device)
             # Set up one-cycle learning rate scheduler
             self.sched = torch.optim.lr_scheduler.OneCycleLR(self.optimizer, self.lr , epochs=self.aggregation_epochs,
-                                                    steps_per_epoch=len(train_loader))
+                                                    steps_per_epoch=len(self.train_loader))
             
             for epoch in range(self.aggregation_epochs):            
                 self.model.train()
@@ -242,12 +125,11 @@ class MammoLearner():
                 )
                 avg_loss = 0.0
                 correct, total = 0,0
-                for batch_idx, (images, labels) in enumerate(train_loader):
+                for batch_idx, (images, labels) in enumerate(self.train_loader):
                     inputs, labels = (
                         images.to(self.device),
                         labels.to(self.device),
                     )
-                    
                     
                     # zero the parameter gradients
                     self.optimizer.zero_grad()
@@ -279,12 +161,12 @@ class MammoLearner():
                     "lr", self.get_lr(self.optimizer), epoch + 1)
 
                 self.writer.add_scalar(
-                    "train_loss", avg_loss / len(train_loader), self.epoch_global)
+                    "train_loss", avg_loss / len(self.train_loader), self.epoch_global)
                 
                 self.writer.add_scalar(
                     "train_acc", correct/float(total), self.epoch_global)
 
-                acc, kappa, roc = self.local_valid(valid_loader)
+                acc, kappa, roc = self.local_valid(self.valid_loader)
 
                 if len(self.acc_values) == 0:
                     self.save_model()

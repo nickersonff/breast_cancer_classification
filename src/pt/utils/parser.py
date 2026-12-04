@@ -124,6 +124,8 @@ class CBISDDSMParser(BaseDatasetParser):
             df = df_balanced
 
 
+        label_counts = Counter(df['image view'])
+        logging.info(f"DATASET - Contagem de Rótulos por view: {dict(label_counts)}")
         for _, row in df.iterrows():
             dicom_root = self.config['io_dirs'].get('dicom_root_DDSM')
             dir_name = row['image file path'].split('/')[0]
@@ -133,6 +135,169 @@ class CBISDDSMParser(BaseDatasetParser):
                 'npy': file_name,
                 'dicom': dicom_file[0],
                 #'label': self.make_grouping_birads(row['assessment']) if group_birads else (row['assessment']-1),
+                'label': row['assessment'],
+                'patient_id': row.get('patient_id', None),
+                'view': row.get('image view', None),
+                'laterality': row.get('left or right breast', None),
+                'dataset': 'cbis-ddsm'
+            }
+            data_list.append(sample_info)
+
+        logging.info(f'Number of samples in CBIS-DDSM dataset: {len(data_list)}')
+        return data_list
+
+
+class CBISDDSMParser2Views(BaseDatasetParser):
+    def parse(self):
+        columns = {
+            'patient_id': str,
+            'image file path': str,
+            'assessment': int,
+            'image view': str,
+            'left or right breast': str,
+        }
+        df = pd.read_csv(self.metadata_file, dtype=columns)
+        df = df.groupby(['patient_id', 'image view', 'left or right breast', 'image file path'])['assessment'].max().reset_index()
+        df = self.birads_cleaner(df, column_name='assessment')
+        
+        group_birads = self.config['dataset_config'].get('group_birads', True)
+        if group_birads:
+            df['assessment'] = df['assessment'].apply(self.make_grouping_birads)
+
+        # Garante que apenas visões CC e MLO sejam consideradas e que toda mama tenha ambas
+        df = df[df['image view'].isin(['CC', 'MLO'])].copy()
+        
+        # Cria um identificador único por mama (ex: "P_00001_LEFT")
+        df['breast_id'] = df['patient_id'] + '_' + df['left or right breast']
+        
+        # Filtra apenas mamas que possuem exatamente as 2 visões distintas (CC e MLO)
+        valid_breasts = df.groupby('breast_id')['image view'].nunique()
+        valid_breasts = valid_breasts[valid_breasts == 2].index
+        df = df[df['breast_id'].isin(valid_breasts)].copy()
+
+        # Caso uma mesma mama tenha mais de uma imagem para a mesma view, mantém uma por view
+        df = df.drop_duplicates(subset=['breast_id', 'image view'])
+
+        undersample = self.config['dataset_config'].get('undersample', True)
+        if undersample:
+            # 1. Agrupa no nível da MAMA para fazer o undersampling sem quebrar o par CC + MLO
+            # Usa .max() no assessment caso as duas visões da mesma mama tenham anotações divergentes
+            df_breasts = df.groupby('breast_id')['assessment'].max().reset_index()
+
+            label_counts = Counter(df_breasts['assessment'])
+            logging.info(f"DATASET - Contagem de Mamas (pares CC+MLO) antes do undersample: {dict(label_counts)}")
+
+            # 2. Aplica o RandomUnderSampler sobre as MAMAS (e não sobre imagens avulsas)
+            rus = RandomUnderSampler(sampling_strategy='auto', random_state=42)
+            df_breasts_balanced, _ = rus.fit_resample(df_breasts, df_breasts['assessment'])
+
+            # 3. Filtra o DataFrame original mantendo apenas as mamas sorteadas
+            # e garante que ambas as visões da mama recebam o mesmo rótulo consolidado
+            df = df.drop(columns=['assessment']).merge(
+                df_breasts_balanced[['breast_id', 'assessment']],
+                on='breast_id',
+                how='inner'
+            )
+
+            final_counts = Counter(df['assessment'])
+            logging.info(f"DATASET - Contagem de Imagens após undersample pareado: {dict(final_counts)}")
+
+        # Ordena para garantir que CC e MLO da mesma mama fiquem sempre adjacentes
+        df = df.sort_values(by=['breast_id', 'image view']).reset_index(drop=True)
+
+        data_list = []
+        label_counts = Counter(df['image view'])
+        logging.info(f"DATASET - Contagem de Rótulos por view: {dict(label_counts)}")
+        
+        for _, row in df.iterrows():
+            dicom_root = self.config['io_dirs'].get('dicom_root_DDSM')
+            dir_name = row['image file path'].split('/')[0]
+            file_name = f"{dir_name}.npy"
+            dicom_file = glob.glob(os.path.join(dicom_root, dir_name, "**", "*.dcm"), recursive=True)
+            sample_info = {
+                'npy': file_name,
+                #'dicom': dicom_file[0],
+                'label': row['assessment'],
+                'patient_id': row.get('patient_id', None),
+                'view': row.get('image view', None),
+                'laterality': row.get('left or right breast', None),
+                'dataset': 'cbis-ddsm'
+            }
+            data_list.append(sample_info)
+
+        logging.info(f'Number of samples in CBIS-DDSM dataset: {len(data_list)}')
+        return data_list
+
+class VinDrParser2Views(BaseDatasetParser):
+    def parse(self):
+        columns = {
+            'patient_id': str,
+            'image file path': str,
+            'assessment': int,
+            'image view': str,
+            'left or right breast': str,
+        }
+        df = pd.read_csv(self.metadata_file, dtype=columns)
+        df = df.groupby(['patient_id', 'image view', 'left or right breast', 'image file path'])['assessment'].max().reset_index()
+        df = self.birads_cleaner(df, column_name='assessment')
+        
+        group_birads = self.config['dataset_config'].get('group_birads', True)
+        if group_birads:
+            df['assessment'] = df['assessment'].apply(self.make_grouping_birads)
+
+        # Garante que apenas visões CC e MLO sejam consideradas e que toda mama tenha ambas
+        df = df[df['image view'].isin(['CC', 'MLO'])].copy()
+        
+        # Cria um identificador único por mama (ex: "P_00001_LEFT")
+        df['breast_id'] = df['patient_id'] + '_' + df['left or right breast']
+        
+        # Filtra apenas mamas que possuem exatamente as 2 visões distintas (CC e MLO)
+        valid_breasts = df.groupby('breast_id')['image view'].nunique()
+        valid_breasts = valid_breasts[valid_breasts == 2].index
+        df = df[df['breast_id'].isin(valid_breasts)].copy()
+
+        # Caso uma mesma mama tenha mais de uma imagem para a mesma view, mantém uma por view
+        df = df.drop_duplicates(subset=['breast_id', 'image view'])
+
+        undersample = self.config['dataset_config'].get('undersample', True)
+        if undersample:
+            # 1. Agrupa no nível da MAMA para fazer o undersampling sem quebrar o par CC + MLO
+            # Usa .max() no assessment caso as duas visões da mesma mama tenham anotações divergentes
+            df_breasts = df.groupby('breast_id')['assessment'].max().reset_index()
+
+            label_counts = Counter(df_breasts['assessment'])
+            logging.info(f"DATASET - Contagem de Mamas (pares CC+MLO) antes do undersample: {dict(label_counts)}")
+
+            # 2. Aplica o RandomUnderSampler sobre as MAMAS (e não sobre imagens avulsas)
+            rus = RandomUnderSampler(sampling_strategy='auto', random_state=42)
+            df_breasts_balanced, _ = rus.fit_resample(df_breasts, df_breasts['assessment'])
+
+            # 3. Filtra o DataFrame original mantendo apenas as mamas sorteadas
+            # e garante que ambas as visões da mama recebam o mesmo rótulo consolidado
+            df = df.drop(columns=['assessment']).merge(
+                df_breasts_balanced[['breast_id', 'assessment']],
+                on='breast_id',
+                how='inner'
+            )
+
+            final_counts = Counter(df['assessment'])
+            logging.info(f"DATASET - Contagem de Imagens após undersample pareado: {dict(final_counts)}")
+
+        # Ordena para garantir que CC e MLO da mesma mama fiquem sempre adjacentes
+        df = df.sort_values(by=['breast_id', 'image view']).reset_index(drop=True)
+
+        data_list = []
+        label_counts = Counter(df['image view'])
+        logging.info(f"DATASET - Contagem de Rótulos por view: {dict(label_counts)}")
+        
+        for _, row in df.iterrows():
+            dicom_root = self.config['io_dirs'].get('dicom_root_DDSM')
+            dir_name = row['image file path'].split('/')[0]
+            file_name = f"{dir_name}.npy"
+            dicom_file = glob.glob(os.path.join(dicom_root, dir_name, "**", "*.dcm"), recursive=True)
+            sample_info = {
+                'npy': file_name,
+                'dicom': dicom_file[0],
                 'label': row['assessment'],
                 'patient_id': row.get('patient_id', None),
                 'view': row.get('image view', None),

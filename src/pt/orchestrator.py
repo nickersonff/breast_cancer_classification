@@ -5,9 +5,9 @@ from logging import info
 from os import makedirs
 from os.path import basename, join
 from typing import Any, Dict
-
+from sklearn.model_selection import StratifiedGroupKFold
 from matplotlib.pyplot import boxplot, close, figure, savefig, title, xticks, ylabel
-
+import numpy as np
 from pt.learners.local_mammo_learner import MammoLearner
 from pt.preprocessing.preprocess_json import (
     preprocess_db,
@@ -15,17 +15,20 @@ from pt.preprocessing.preprocess_json import (
     preprocess_multiview_db,
 )
 from pt.utils.constants import Constants
-from pt.utils.parser import CBISDDSMParser, VinDrParser
+from pt.utils.parser import CBISDDSMParser, VinDrParser, CBISDDSMParser2Views, VinDrParser2Views
+from collections import Counter
+from torch.utils.data import DataLoader
+import torchvision.transforms.v2 as T
+import torch
+from src.pt.utils.dataset_torch import BreastDataset, BreastDataset2Views
 
 PROJECT_ROOT: str = Constants.get_absolute_project_path()
 _run_sequence: int = 0
-
 
 def _run_single_train(
     dataset_root: str,
     datalist_prefix: str,
     config: dict[str, Any],
-    fold: int | None = None,
     batch: int = 64,
     cnn: str = "resnet",
 ) -> tuple[float | None, float | None, float | None, float | None]:
@@ -49,10 +52,55 @@ def _run_single_train(
     learner.writer.close()
     #return metrics
 
+def build_transforms(self):
+    self.transform_train = T.Compose(
+    [
+        # Espera uma imagem já carregada em tensor no formato (C, H, W)
+        T.ToDtype(torch.float32, scale=False),
+        # RandRotated(range_x=pi/12, prob=0.5)
+        T.RandomApply(
+            [T.RandomRotation(degrees=(-15, 15))], p=0.5
+        ),  # pi/12 rads = 15 graus
+        # RandFlipd(spatial_axis=0, prob=0.5) -> Vertical Flip
+        T.RandomVerticalFlip(p=0.5),
+        # RandFlipd(spatial_axis=1, prob=0.5) -> Horizontal Flip
+        T.RandomHorizontalFlip(p=0.5),
+        # RandZoomd(min_zoom=0.9, max_zoom=1.1, prob=0.5)
+        T.RandomApply(
+            [
+                T.RandomAffine(
+                    degrees=0, scale=(0.9, 1.1)
+                )  # Zoom mantendo o tamanho
+            ],
+            p=0.5,
+        ),
+        # RandGaussianSmoothd(sigma_x/y/z=(0.5, 1.15), prob=0.15)
+        T.RandomApply(
+            [
+                T.GaussianBlur(
+                    kernel_size=(5, 5), sigma=(0.5, 1.15)
+                ) 
+            ],
+            p=0.15,
+        ),
+    ]
+    )
+
+    # 2. Transformações de Validação
+    self.transform_valid = T.Compose(
+        [
+            T.ToDtype(torch.float32, scale=False),
+        ]
+    )
 
 def init_datalist_parser(config: dict[str, Any]) -> list[dict[str, Any]]:
     databases = config.get("dataset_config", {}).get("databases", [])
-    parsers: dict[str, type] = {"vindr": VinDrParser, "cbis-ddsm": CBISDDSMParser}
+    multiview = config["dataset_config"].get("usemultiview", False)
+    if multiview:
+        parsers: dict[str, type] = {"vindr": VinDrParser2Views, "cbis-ddsm": CBISDDSMParser2Views}
+    else:
+        parsers: dict[str, type] = {"vindr": VinDrParser, "cbis-ddsm": CBISDDSMParser}
+
     datalist: list[dict[str, Any]] = []
     for database in databases:
         name = database["name"]
@@ -64,10 +112,11 @@ def init_datalist_parser(config: dict[str, Any]) -> list[dict[str, Any]]:
     return datalist
 
 
-def run_train(dataset_root, datalist, batch=64, cnn='resnet', config: Dict = None):
+def run_train(train_loader, val_loader, batch=64, cnn='resnet', config: Dict = None):
     info(f'Testing MammoLearner...model: {cnn} / batch: {batch}')
     learner = MammoLearner(
-        datalist=datalist,
+        train_loader=train_loader,
+        val_loader=val_loader,
         aggregation_epochs=config['hyperparameters'].get('aggregation_epochs', 60),
         lr=config['hyperparameters'].get('lr', 0.001),
         batch_size=batch,
@@ -80,7 +129,56 @@ def run_train(dataset_root, datalist, batch=64, cnn='resnet', config: Dict = Non
     info("test train...")
     learner.train()
     learner.save_model('final-model.pt')
+    
 
+def run_kfold(self, datalist, batch=64, cnn='resnet', config: Dict = None):
+    #Faz o split com o stratified group k fold 
+    indices = np.arange(len(datalist)).reshape(-1, 1)
+    labels = np.array([item['label'] for item in datalist])
+    label_counts = Counter(labels)
+    logging.info(f"DATASET - Contagem de Rótulos: {dict(label_counts)}")
+
+    # Extrai o ID do paciente de cada dicionário para formar os grupos
+    groups = np.array([item['patient_id'] for item in datalist])
+
+    # 3. Configura o GroupKFold (garante que o mesmo patient_id não se repita entre treino e validação)
+    n_splits = config['hyperparameters'].get('n_splits', 5)
+    gkf = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=42)
+
+    # 4. Loop de Validação Cruzada
+    # Note que passamos 'groups' no método .split()
+    for fold, (train_idx, val_idx) in enumerate(gkf.split(indices, labels, groups)):
+        logging.info(f"\n--- Início do Fold {fold + 1}/{n_splits} ---")
+        logging.info(f"Treino: {len(train_idx)} amostras, Validação: {len(val_idx)} amostras")
+        fold_train_data = [datalist[i] for i in train_idx]
+        fold_val_data = [datalist[i] for i in val_idx]
+        train_labels = [item['label'] for item in fold_train_data]
+        val_labels = [item['label'] for item in fold_val_data]
+
+        multiview = config["dataset_config"].get("usemultiview", False)
+
+        train_dataset = BreastDataset2Views(fold_train_data, train_labels, 
+                                            transform=self.transform_train) if multiview else BreastDataset(fold_train_data,
+                                           train_labels, 
+                                           transform=self.transform_train)
+        
+        valid_dataset = BreastDataset2Views(fold_val_data, val_labels, 
+                                            transform=self.transform_valid) if multiview else BreastDataset(fold_val_data,
+                                           val_labels, 
+                                           transform=self.transform_valid)
+
+        num_workers = self.config['dataloaders'].get('num_workers', 4)
+
+        train_loader = DataLoader(train_dataset, 
+                                batch_size=self.batch_size, 
+                                shuffle=True, 
+                                num_workers=num_workers)
+        valid_loader = DataLoader(valid_dataset, 
+                                batch_size=self.batch_size, 
+                                shuffle=False, 
+                                num_workers=num_workers)
+
+        run_train(train_loader, valid_loader)
 
 def preprocessing(
     config: dict[str, Any],

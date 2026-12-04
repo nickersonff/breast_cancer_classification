@@ -129,7 +129,7 @@ def run_train(train_loader, val_loader, batch=64, cnn='resnet', config: Dict = N
     info("test train...")
     learner.train()
     learner.save_model('final-model.pt')
-    
+
 
 def run_kfold(self, datalist, batch=64, cnn='resnet', config: Dict = None):
     #Faz o split com o stratified group k fold 
@@ -142,7 +142,7 @@ def run_kfold(self, datalist, batch=64, cnn='resnet', config: Dict = None):
     groups = np.array([item['patient_id'] for item in datalist])
 
     # 3. Configura o GroupKFold (garante que o mesmo patient_id não se repita entre treino e validação)
-    n_splits = config['hyperparameters'].get('n_splits', 5)
+    n_splits = config['hyperparameters'].get('n_folds', 5)
     gkf = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=42)
 
     # 4. Loop de Validação Cruzada

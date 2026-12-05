@@ -127,7 +127,12 @@ def run_train(train_loader, val_loader, batch=64, cnn='resnet', config: Dict = N
     learner.initialize()
 
     info("test train...")
-    learner.train()
+    multiview = config["dataset_config"].get("usemultiview", False)
+    if multiview:
+        learner.train_multiview()
+    else:
+        learner.train()
+        
     learner.save_model('final-model.pt')
 
 

@@ -105,6 +105,71 @@ class MammoLearner():
         for param_group in optimizer.param_groups:
             return param_group['lr']
 
+    def train_multiview(self):
+        
+        self.criterion = torch.nn.CrossEntropyLoss()
+        self.build_model()
+        self.model = self.model.to(self.device)
+        self.build_optimizer()
+        self.criterion = self.criterion.to(self.device)
+        # Set up one-cycle learning rate scheduler
+        self.sched = torch.optim.lr_scheduler.OneCycleLR(self.optimizer, self.lr , epochs=self.aggregation_epochs,
+                                                steps_per_epoch=len(self.train_loader))
+        threshold = self.config['hyperparameters'].get('threshold', 0.5)        
+        for epoch in range(self.aggregation_epochs):            
+            self.model.train()
+            self.epoch_global = epoch + 1
+            lrs = []
+            logging.info(
+                f"Local epoch: {epoch + 1}/{self.aggregation_epochs} (lr={self.lr})",
+            )
+            avg_loss = 0.0
+            correct, total = 0,0
+            for i, data in enumerate(self.train_loader):
+                inputs_cc, inputs_mlo, labels = data
+                inputs_cc, inputs_mlo, labels = inputs_cc.float().to(self.device), 
+                inputs_mlo.float().to(self.device), labels.float().to(self.device)
+
+                labels = labels.unsqueeze(1)
+                predicted = self.model(inputs_cc, inputs_mlo)
+                
+                total_loss = self.criterion(predicted, labels)
+                predicted = (predicted > threshold).float()
+                
+                self.optimizer.zero_grad()
+                total_loss.backward()
+                self.optimizer.step()
+            
+                running_loss += total_loss.item()
+                total += labels.size(0)
+                correct += (predicted == labels).sum().item()
+                
+                # Record & update learning rate                
+                lrs.append(self.get_lr(self.optimizer))
+                self.sched.step()
+                avg_loss += total_loss.item()
+
+
+            self.writer.add_scalar(
+                "lr", self.get_lr(self.optimizer), epoch + 1)
+
+            self.writer.add_scalar(
+                "train_loss", avg_loss / len(self.train_loader), self.epoch_global)
+            
+            self.writer.add_scalar(
+                "train_acc", correct/float(total), self.epoch_global)
+
+            acc, kappa, roc = self.local_valid(self.valid_loader)
+
+            if len(self.acc_values) == 0:
+                self.save_model()
+            elif acc >= max(self.acc_values):
+                self.save_model()
+            self.roc_values.append(roc)
+            self.acc_values.append(acc)
+            self.writer.add_scalar("val_acc", acc, self.epoch_global)
+            self.writer.add_scalar("val_kappa", kappa, self.epoch_global)
+
     def train(self):        
             self.criterion = torch.nn.CrossEntropyLoss()
             self.build_model()

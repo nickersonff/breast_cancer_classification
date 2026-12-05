@@ -20,6 +20,7 @@ from torch.utils.tensorboard import SummaryWriter
 import matplotlib.pyplot as plt
 from pt.models.model_factory import ModelFactory
 from pt.metrics.metrics_mammo import MetricsTracker
+import torch.nn.functional as F
 
 class MammoLearner():
     def __init__(
@@ -135,8 +136,9 @@ class MammoLearner():
                 print(f"inputs_cc shape: {inputs_cc.shape}, inputs_mlo shape: {inputs_mlo.shape}, labels shape: {labels.shape}")
                 print(labels)
                 predicted = self.model(inputs_cc, inputs_mlo)
-                
-                total_loss = self.criterion(predicted, labels)
+                labels_one_hot = F.one_hot(labels.long(), num_classes=2).float()
+                total_loss = self.criterion(predicted, labels_one_hot)
+                #total_loss = self.criterion(predicted, labels)
                 predicted = (predicted > threshold).float()
                 
                 self.optimizer.zero_grad()

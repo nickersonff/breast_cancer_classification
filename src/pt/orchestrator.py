@@ -132,7 +132,7 @@ def run_train(train_loader, val_loader, batch=64, cnn='resnet', config: Dict = N
         learner.train_multiview()
     else:
         learner.train()
-        
+
     learner.save_model('final-model.pt')
 
 
@@ -353,7 +353,7 @@ def architecture_pipeline(config: Dict= None):
                       datalist=debug_datalist, 
                       config=config)
         
-    run_train(debug_dataset_root, 
+    run_kfold(debug_dataset_root, 
               debug_datalist, 
               batch=config['hyperparameters'].get('batch_size', 16), 
               cnn=cnn, 

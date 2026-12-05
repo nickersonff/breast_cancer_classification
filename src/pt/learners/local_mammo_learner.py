@@ -107,7 +107,7 @@ class MammoLearner():
 
     def train_multiview(self):
 
-        self.criterion = torch.nn.CrossEntropyLoss()
+        self.criterion = torch.nn.BCELoss()
         self.build_model()
         self.model = self.model.to(self.device)
         self.build_optimizer()
@@ -131,10 +131,10 @@ class MammoLearner():
                 #inputs_cc, inputs_mlo, labels = data
                 inputs_cc, inputs_mlo, labels = inputs_cc.float().to(self.device), inputs_mlo.float().to(self.device), label.float().to(self.device)
 
-                labels = labels.unsqueeze(1).long()  # Ensure labels are of shape (batch_size, 1) and type long for CrossEntropyLoss
+                labels = labels.unsqueeze(1)
                 predicted = self.model(inputs_cc, inputs_mlo)
                 
-                total_loss = self.criterion(predicted, labels)
+                total_loss = self.criterion(predicted, labels.float())
                 predicted = (predicted > threshold).float()
                 
                 self.optimizer.zero_grad()

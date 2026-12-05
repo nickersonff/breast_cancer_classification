@@ -24,6 +24,8 @@ from src.pt.utils.dataset_torch import BreastDataset, BreastDataset2Views
 
 PROJECT_ROOT: str = Constants.get_absolute_project_path()
 _run_sequence: int = 0
+transform_train = None
+transform_valid = None
 
 def _run_single_train(
     dataset_root: str,
@@ -52,8 +54,8 @@ def _run_single_train(
     learner.writer.close()
     #return metrics
 
-def build_transforms(self):
-    self.transform_train = T.Compose(
+def build_transforms():
+    transform_train = T.Compose(
     [
         # Espera uma imagem já carregada em tensor no formato (C, H, W)
         T.ToDtype(torch.float32, scale=False),
@@ -87,7 +89,7 @@ def build_transforms(self):
     )
 
     # 2. Transformações de Validação
-    self.transform_valid = T.Compose(
+    transform_valid = T.Compose(
         [
             T.ToDtype(torch.float32, scale=False),
         ]
@@ -136,7 +138,7 @@ def run_train(train_loader, val_loader, batch=64, cnn='resnet', config: Dict = N
     learner.save_model('final-model.pt')
 
 
-def run_kfold(self, datalist, batch=64, cnn='resnet', config: Dict = None):
+def run_kfold(datalist, batch=64, cnn='resnet', config: Dict = None):
     #Faz o split com o stratified group k fold 
     indices = np.arange(len(datalist)).reshape(-1, 1)
     labels = np.array([item['label'] for item in datalist])
@@ -150,8 +152,8 @@ def run_kfold(self, datalist, batch=64, cnn='resnet', config: Dict = None):
     n_splits = config['hyperparameters'].get('n_folds', 5)
     gkf = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=42)
 
-    self.build_transforms()  # Inicializa as transformações de treino e validação
-    
+    build_transforms()  # Inicializa as transformações de treino e validação
+
     # 4. Loop de Validação Cruzada
     # Note que passamos 'groups' no método .split()
     for fold, (train_idx, val_idx) in enumerate(gkf.split(indices, labels, groups)):
@@ -165,23 +167,23 @@ def run_kfold(self, datalist, batch=64, cnn='resnet', config: Dict = None):
         multiview = config["dataset_config"].get("usemultiview", False)
 
         train_dataset = BreastDataset2Views(fold_train_data, train_labels, 
-                                            transform=self.transform_train) if multiview else BreastDataset(fold_train_data,
+                                            transform=transform_train) if multiview else BreastDataset(fold_train_data,
                                            train_labels, 
-                                           transform=self.transform_train)
+                                           transform=transform_train)
         
         valid_dataset = BreastDataset2Views(fold_val_data, val_labels, 
-                                            transform=self.transform_valid) if multiview else BreastDataset(fold_val_data,
+                                            transform=transform_valid) if multiview else BreastDataset(fold_val_data,
                                            val_labels, 
-                                           transform=self.transform_valid)
+                                           transform=transform_valid)
 
-        num_workers = self.config['dataloaders'].get('num_workers', 4)
+        num_workers = config['dataloaders'].get('num_workers', 4)
 
         train_loader = DataLoader(train_dataset, 
-                                batch_size=self.batch_size, 
+                                batch_size=batch, 
                                 shuffle=True, 
                                 num_workers=num_workers)
         valid_loader = DataLoader(valid_dataset, 
-                                batch_size=self.batch_size, 
+                                batch_size=batch, 
                                 shuffle=False, 
                                 num_workers=num_workers)
 

@@ -107,14 +107,16 @@ class MammoLearner():
 
     def train_multiview(self):
 
-        self.criterion = torch.nn.CrossEntropyLoss()
+        self.criterion = torch.nn.BCELoss()
         self.build_model()
         self.model = self.model.to(self.device)
         self.build_optimizer()
         self.criterion = self.criterion.to(self.device)
         # Set up one-cycle learning rate scheduler
-        self.sched = torch.optim.lr_scheduler.OneCycleLR(self.optimizer, self.lr , epochs=self.aggregation_epochs,
-                                                steps_per_epoch=len(self.train_loader))
+        #self.sched = torch.optim.lr_scheduler.OneCycleLR(self.optimizer, self.lr , epochs=self.aggregation_epochs,
+        #                                        steps_per_epoch=len(self.train_loader))
+        self.sched = torch.optim.lr_scheduler.ReduceLROnPlateau(self.optimizer, 'min', patience=20)
+
         threshold = self.config['hyperparameters'].get('threshold', 0.5)        
         for epoch in range(self.aggregation_epochs):            
             self.model.train()

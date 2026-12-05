@@ -95,7 +95,6 @@ class MammoLearner():
         }
         self.writer.add_custom_scalars(layout)
         
-
         self.num_classes = self.config['hyperparameters'].get('num_classes', 2)
         self.device = torch.device(
                 "cuda:0" if torch.cuda.is_available() else "cpu")

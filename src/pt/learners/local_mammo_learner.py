@@ -94,7 +94,7 @@ class MammoLearner():
             },
         }
         self.writer.add_custom_scalars(layout)
-        self.build_transforms()
+        
 
         self.num_classes = self.config['hyperparameters'].get('num_classes', 2)
         self.device = torch.device(

@@ -187,7 +187,7 @@ def run_kfold(datalist, batch=64, cnn='resnet', config: Dict = None):
                                 shuffle=False, 
                                 num_workers=num_workers)
 
-        run_train(train_loader, valid_loader)
+        run_train(train_loader, valid_loader, cnn=cnn, batch=batch, config=config)
 
 def preprocessing(
     config: dict[str, Any],

@@ -150,6 +150,8 @@ def run_kfold(self, datalist, batch=64, cnn='resnet', config: Dict = None):
     n_splits = config['hyperparameters'].get('n_folds', 5)
     gkf = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=42)
 
+    self.build_transforms()  # Inicializa as transformações de treino e validação
+    
     # 4. Loop de Validação Cruzada
     # Note que passamos 'groups' no método .split()
     for fold, (train_idx, val_idx) in enumerate(gkf.split(indices, labels, groups)):

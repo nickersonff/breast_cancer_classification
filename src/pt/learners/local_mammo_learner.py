@@ -106,7 +106,7 @@ class MammoLearner():
             return param_group['lr']
 
     def train_multiview(self):
-        
+
         self.criterion = torch.nn.CrossEntropyLoss()
         self.build_model()
         self.model = self.model.to(self.device)
@@ -125,10 +125,9 @@ class MammoLearner():
             )
             avg_loss = 0.0
             correct, total = 0,0
-            for i, data in enumerate(self.train_loader):
-                inputs_cc, inputs_mlo, labels = data
-                inputs_cc, inputs_mlo, labels = inputs_cc.float().to(self.device), 
-                inputs_mlo.float().to(self.device), labels.float().to(self.device)
+            for i, (inputs_cc, inputs_mlo, labels) in enumerate(self.train_loader):
+                #inputs_cc, inputs_mlo, labels = data
+                inputs_cc, inputs_mlo, labels = inputs_cc.float().to(self.device), inputs_mlo.float().to(self.device), labels.float().to(self.device)
 
                 labels = labels.unsqueeze(1)
                 predicted = self.model(inputs_cc, inputs_mlo)

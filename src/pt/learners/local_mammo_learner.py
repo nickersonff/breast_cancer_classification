@@ -136,7 +136,7 @@ class MammoLearner():
                 print(labels)
                 predicted = self.model(inputs_cc, inputs_mlo)
                 
-                total_loss = self.criterion(predicted, labels.float())
+                total_loss = self.criterion(predicted, labels)
                 predicted = (predicted > threshold).float()
                 
                 self.optimizer.zero_grad()

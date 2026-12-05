@@ -357,8 +357,7 @@ def architecture_pipeline(config: Dict= None):
                       datalist=debug_datalist, 
                       config=config)
         
-    run_kfold(debug_dataset_root, 
-              debug_datalist, 
+    run_kfold(debug_datalist, 
               batch=config['hyperparameters'].get('batch_size', 16), 
               cnn=cnn, 
               config=config)

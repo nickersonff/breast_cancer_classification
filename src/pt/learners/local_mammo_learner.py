@@ -131,7 +131,7 @@ class MammoLearner():
                 #inputs_cc, inputs_mlo, labels = data
                 inputs_cc, inputs_mlo, labels = inputs_cc.float().to(self.device), inputs_mlo.float().to(self.device), label.float().to(self.device)
 
-                labels = labels.unsqueeze(1)
+                #labels = labels.unsqueeze(1)
                 print(f"inputs_cc shape: {inputs_cc.shape}, inputs_mlo shape: {inputs_mlo.shape}, labels shape: {labels.shape}")
                 print(labels)
                 predicted = self.model(inputs_cc, inputs_mlo)

@@ -122,6 +122,7 @@ class MammoLearner():
         for epoch in range(self.aggregation_epochs):            
             self.model.train()
             self.epoch_global = epoch + 1
+            running_loss = 0.0
             lrs = []
             logging.info(
                 f"Local epoch: {epoch + 1}/{self.aggregation_epochs} (lr={self.lr})",

@@ -321,7 +321,7 @@ class MammoLearner():
                     _, _pred_label = torch.max(outputs_soft.data, 1)
                     
                     # Atualiza os dados no tracker
-                    tracker.update([inputs_cc, inputs_mlo], labels, probs, _pred_label)
+                    tracker.update(inputs_cc, labels, probs, _pred_label)
     
             # Loga a loss média no TensorBoard
             self.writer.add_scalar("val_loss", (val_avg_loss / len(valid_loader)), self.epoch_global)

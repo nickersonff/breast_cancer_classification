@@ -318,6 +318,7 @@ class MammoLearner():
                     
                     outputs_soft = torch.softmax(outputs, dim=1)
                     probs = outputs_soft.detach().cpu().numpy()
+                    print(probs)
                     _, _pred_label = torch.max(outputs_soft.data, 1)
                     
                     # Atualiza os dados no tracker

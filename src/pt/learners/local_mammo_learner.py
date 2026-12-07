@@ -114,9 +114,9 @@ class MammoLearner():
         self.build_optimizer()
         self.criterion = self.criterion.to(self.device)
         # Set up one-cycle learning rate scheduler
-        self.sched = torch.optim.lr_scheduler.OneCycleLR(self.optimizer, self.lr , epochs=self.aggregation_epochs,
-                                                steps_per_epoch=len(self.train_loader))
-        #self.sched = torch.optim.lr_scheduler.ReduceLROnPlateau(self.optimizer, 'min', patience=20)
+        #self.sched = torch.optim.lr_scheduler.OneCycleLR(self.optimizer, self.lr , epochs=self.aggregation_epochs,
+        #                                        steps_per_epoch=len(self.train_loader))
+        self.sched = torch.optim.lr_scheduler.ReduceLROnPlateau(self.optimizer, 'min', patience=20)
 
         threshold = self.config['hyperparameters'].get('threshold', 0.5)        
         for epoch in range(self.aggregation_epochs):            
@@ -150,7 +150,6 @@ class MammoLearner():
                 
                 # Record & update learning rate                
                 lrs.append(self.get_lr(self.optimizer))
-                self.sched.step()
                 avg_loss += total_loss.item()
 
 
@@ -163,8 +162,10 @@ class MammoLearner():
             self.writer.add_scalar(
                 "train_acc", correct/float(total), self.epoch_global)
 
-            acc, kappa, roc = self.local_valid_multiview(self.val_loader)
+            acc, kappa, roc, val_loss = self.local_valid_multiview(self.val_loader)
 
+            self.sched.step(val_loss)
+            
             if len(self.acc_values) == 0:
                 self.save_model()
             elif acc >= max(self.acc_values):
@@ -322,9 +323,10 @@ class MammoLearner():
                     
                     # Atualiza os dados no tracker
                     tracker.update(inputs_cc, labels, probs, _pred_label)
-    
+
+            val_loss = (val_avg_loss / len(valid_loader))
             # Loga a loss média no TensorBoard
-            self.writer.add_scalar("val_loss", (val_avg_loss / len(valid_loader)), self.epoch_global)
+            self.writer.add_scalar("val_loss", val_loss, self.epoch_global)
     
             if return_probs_only:
                 return tracker.return_probs
@@ -338,4 +340,4 @@ class MammoLearner():
     
             # Retorna os valores principais para o fluxo de salvamento do learner
             roc_val = metrics.get('roc_auc', 0.0)
-            return metrics['acc'], metrics['kappa'], roc_val 
+            return metrics['acc'], metrics['kappa'], roc_val, val_loss

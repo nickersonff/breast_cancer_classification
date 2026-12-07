@@ -163,7 +163,7 @@ class MammoLearner():
             self.writer.add_scalar(
                 "train_acc", correct/float(total), self.epoch_global)
 
-            acc, kappa, roc = self.local_valid(self.val_loader)
+            acc, kappa, roc = self.local_valid_multiview(self.val_loader)
 
             if len(self.acc_values) == 0:
                 self.save_model()

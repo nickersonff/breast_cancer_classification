@@ -65,7 +65,7 @@ dataset_config:
     - "siemens"
   group_birads: True
   undersample: True
-  usemultiview: True
+  usemultiview: False
 
 # ==============================================================================
 # AU-NET PECTORAL-MUSCLE SEGMENTATION

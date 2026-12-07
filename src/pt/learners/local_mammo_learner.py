@@ -147,7 +147,8 @@ class MammoLearner():
             
                 running_loss += total_loss.item()
                 total += labels.size(0)
-                correct += (predicted == labels).sum().item()
+                preds = torch.argmax(predicted, dim=1)
+                correct += (preds == labels).sum().item()
                 
                 # Record & update learning rate                
                 lrs.append(self.get_lr(self.optimizer))

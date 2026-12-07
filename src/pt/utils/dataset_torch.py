@@ -26,7 +26,7 @@ class BreastDataset(Dataset):
         full_path = os.path.join(
             project_root,
             config["io_dirs"].get("preprocess_prefix"),
-            self.image_paths[idx],
+            self.image_paths[idx]['npy'],
         )
         img_array = np.load(full_path)
         img_tensor = torch.from_numpy(img_array).permute(

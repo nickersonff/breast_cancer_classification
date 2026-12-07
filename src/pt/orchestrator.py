@@ -98,10 +98,10 @@ def build_transforms():
 def init_datalist_parser(config: dict[str, Any]) -> list[dict[str, Any]]:
     databases = config.get("dataset_config", {}).get("databases", [])
     multiview = config["dataset_config"].get("usemultiview", False)
-    if multiview:
-        parsers: dict[str, type] = {"vindr": VinDrParser2Views, "cbis-ddsm": CBISDDSMParser2Views}
-    else:
-        parsers: dict[str, type] = {"vindr": VinDrParser, "cbis-ddsm": CBISDDSMParser}
+    #if multiview:
+    parsers: dict[str, type] = {"vindr": VinDrParser2Views, "cbis-ddsm": CBISDDSMParser2Views}
+    #else:
+    #    parsers: dict[str, type] = {"vindr": VinDrParser, "cbis-ddsm": CBISDDSMParser}
 
     datalist: list[dict[str, Any]] = []
     for database in databases:

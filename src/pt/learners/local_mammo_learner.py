@@ -132,12 +132,18 @@ class MammoLearner():
                 #inputs_cc, inputs_mlo, labels = data
                 inputs_cc, inputs_mlo, labels = inputs_cc.float().to(self.device), inputs_mlo.float().to(self.device), label.float().to(self.device)
 
-                #labels = labels.unsqueeze(1)
+                labels = labels.unsqueeze(1)
                 print(f"inputs_cc shape: {inputs_cc.shape}, inputs_mlo shape: {inputs_mlo.shape}, labels shape: {labels.shape}")
                 print(labels)
                 predicted = self.model(inputs_cc, inputs_mlo)
+                # 1. Aplica Softmax na dimensão das classes (dim=1) para garantir probabilidades entre 0 e 1
+                probs = torch.softmax(predicted, dim=1)
+
+                # 2. Converte labels [16] para One-Hot [16, 2]
                 labels_one_hot = F.one_hot(labels.long(), num_classes=2).float()
-                total_loss = self.criterion(predicted, labels_one_hot)
+
+                # 3. Calcula a loss usando as probabilidades normalizadas
+                total_loss = self.criterion(probs, labels_one_hot)
                 #total_loss = self.criterion(predicted, labels)
                 predicted = (predicted > threshold).float()
                 

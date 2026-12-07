@@ -135,8 +135,6 @@ class MammoLearner():
 
                 labels = labels.unsqueeze(1)
                 labels = labels.view(-1).long()
-                print(f"inputs_cc shape: {inputs_cc.shape}, inputs_mlo shape: {inputs_mlo.shape}, labels shape: {labels.shape}")
-                print(labels)
                 predicted = self.model(inputs_cc, inputs_mlo)
                 total_loss = self.criterion(predicted, labels)
                 predicted = (predicted > threshold).float()
@@ -165,7 +163,7 @@ class MammoLearner():
             self.writer.add_scalar(
                 "train_acc", correct/float(total), self.epoch_global)
 
-            acc, kappa, roc = self.local_valid(self.valid_loader)
+            acc, kappa, roc = self.local_valid(self.val_loader)
 
             if len(self.acc_values) == 0:
                 self.save_model()
@@ -236,7 +234,7 @@ class MammoLearner():
                 self.writer.add_scalar(
                     "train_acc", correct/float(total), self.epoch_global)
 
-                acc, kappa, roc = self.local_valid(self.valid_loader)
+                acc, kappa, roc = self.local_valid(self.val_loader)
 
                 if len(self.acc_values) == 0:
                     self.save_model()

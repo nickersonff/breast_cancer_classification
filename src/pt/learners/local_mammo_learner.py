@@ -308,6 +308,9 @@ class MammoLearner():
             with torch.no_grad():
                 for batch_idx,  (inputs_cc, inputs_mlo, label)  in enumerate(valid_loader):
                     inputs_cc, inputs_mlo, labels = inputs_cc.float().to(self.device), inputs_mlo.float().to(self.device), label.float().to(self.device)
+
+                    labels = labels.view(-1).long()
+                    
                     outputs = self.model(inputs_cc, inputs_mlo)
                     
                     validation_loss = self.criterion(outputs, labels)
@@ -318,7 +321,7 @@ class MammoLearner():
                     _, _pred_label = torch.max(outputs_soft.data, 1)
                     
                     # Atualiza os dados no tracker
-                    tracker.update(images, labels, probs, _pred_label)
+                    tracker.update([inputs_cc, inputs_mlo], labels, probs, _pred_label)
     
             # Loga a loss média no TensorBoard
             self.writer.add_scalar("val_loss", (val_avg_loss / len(valid_loader)), self.epoch_global)

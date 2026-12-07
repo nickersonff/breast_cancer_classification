@@ -290,3 +290,49 @@ class MammoLearner():
         # Retorna os valores principais para o fluxo de salvamento do learner
         roc_val = metrics.get('roc_auc', 0.0)
         return metrics['acc'], metrics['kappa'], roc_val    
+
+    def local_valid_multiview(
+            self,
+            valid_loader,
+            return_probs_only=False,
+            is_final=False
+        ):
+            if not valid_loader:
+                return None
+            self.model.eval()
+            
+            # Instancia o rastreador de métricas
+            tracker = MetricsTracker(num_classes=self.num_classes)
+            val_avg_loss = 0.0
+    
+            with torch.no_grad():
+                for batch_idx,  (inputs_cc, inputs_mlo, label)  in enumerate(valid_loader):
+                    inputs_cc, inputs_mlo, labels = inputs_cc.float().to(self.device), inputs_mlo.float().to(self.device), label.float().to(self.device)
+                    outputs = self.model(inputs_cc, inputs_mlo)
+                    
+                    validation_loss = self.criterion(outputs, labels)
+                    val_avg_loss += validation_loss.item()
+                    
+                    outputs_soft = torch.softmax(outputs, dim=1)
+                    probs = outputs_soft.detach().cpu().numpy()
+                    _, _pred_label = torch.max(outputs_soft.data, 1)
+                    
+                    # Atualiza os dados no tracker
+                    tracker.update(images, labels, probs, _pred_label)
+    
+            # Loga a loss média no TensorBoard
+            self.writer.add_scalar("val_loss", (val_avg_loss / len(valid_loader)), self.epoch_global)
+    
+            if return_probs_only:
+                return tracker.return_probs
+    
+            # Computa e exibe as métricas
+            metrics = tracker.compute_metrics()
+            tracker.print_report(metrics)
+    
+            if is_final:
+                tracker.plot_final_reports(self.roc_values, self.acc_values)
+    
+            # Retorna os valores principais para o fluxo de salvamento do learner
+            roc_val = metrics.get('roc_auc', 0.0)
+            return metrics['acc'], metrics['kappa'], roc_val 

@@ -8,7 +8,7 @@ hyperparameters:
   num_classes: 2
   architecture: "retinanet" # Options: "densenet", "efficientnet", "efficientnet_bilstm", "ensemble", "fccs-net", "faster-rcnn", "mv_swin_t", "resnet", "retinanet", "resnet50", "resnet152", "vgg", "yolo"
   num_pipelines: 25
-  preprocess: False
+  preprocess: True
   task: "architecture" # Options: "preprocess", "pipelines", "architecture"
   n_folds: 5
   

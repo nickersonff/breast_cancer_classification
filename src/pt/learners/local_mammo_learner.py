@@ -113,6 +113,44 @@ class MammoLearner:
         for param_group in optimizer.param_groups:
             return param_group["lr"]
 
+    #             predicted = self.model(inputs_cc, inputs_mlo)
+    #             total_loss = self.criterion(predicted, labels)
+    #             predicted = (predicted > threshold).float()
+
+    #             self.optimizer.zero_grad()
+    #             total_loss.backward()
+    #             self.optimizer.step()
+
+    #             running_loss += total_loss.item()
+    #             total += labels.size(0)
+    #             preds = torch.argmax(predicted, dim=1)
+    #             correct += (preds == labels).sum().item()
+
+    #             # Record & update learning rate
+    #             lrs.append(self.get_lr(self.optimizer))
+    #             avg_loss += total_loss.item()
+
+    #         self.writer.add_scalar(
+    #             "lr", self.get_lr(self.optimizer), epoch + 1)
+
+    #         self.writer.add_scalar(
+    #             "train_loss", avg_loss / len(self.train_loader), self.epoch_global)
+
+    #         self.writer.add_scalar(
+    #             "train_acc", correct/float(total), self.epoch_global)
+
+    #         acc, kappa, roc, val_loss = self.local_valid_multiview(self.val_loader)
+
+    #         self.sched.step(val_loss)
+
+    #         if len(self.acc_values) == 0:
+    #             self.save_model()
+    #         elif acc >= max(self.acc_values):
+    #             self.save_model()
+    #         self.roc_values.append(roc)
+    #         self.acc_values.append(acc)
+    #         self.writer.add_scalar("val_acc", acc, self.epoch_global)
+    #         self.writer.add_scalar("val_kappa", kappa, self.epoch_global)
     def train_multiview(self):
 
         self.criterion = torch.nn.CrossEntropyLoss()
@@ -124,30 +162,39 @@ class MammoLearner:
             self.optimizer, "min", patience=20
         )
 
+        threshold = self.config["hyperparameters"].get("threshold", 0.5)
         for epoch in range(self.aggregation_epochs):
             self.model.train()
             self.epoch_global = epoch + 1
             logging.info(
                 f"Local epoch: {epoch + 1}/{self.aggregation_epochs} (lr={self.lr})",
             )
+            running_loss = 0.0
+            lrs = []
             avg_loss = 0.0
             correct, total = 0, 0
             for inputs_cc, inputs_mlo, labels in self.train_loader:
                 inputs_cc = inputs_cc.float().to(self.device)
                 inputs_mlo = inputs_mlo.float().to(self.device)
                 labels = labels.long().to(self.device)
-                logits = self.model(inputs_cc, inputs_mlo)
-                total_loss = self.criterion(logits, labels)
+                labels = labels.unsqueeze(1)
+                labels = labels.view(-1).long()
+                predicted = self.model(inputs_cc, inputs_mlo)
+                total_loss = self.criterion(predicted, labels)
+                predicted = (predicted > threshold).float()
 
                 self.optimizer.zero_grad()
                 total_loss.backward()
                 self.optimizer.step()
 
+                running_loss += total_loss.item()
                 total += labels.size(0)
-                correct += (logits.argmax(dim=1) == labels).sum().item()
-                avg_loss += total_loss.item()
+                preds = torch.argmax(predicted, dim=1)
+                correct += (preds == labels).sum().item()
 
-            self.sched.step(avg_loss / len(self.train_loader))
+                # Record & update learning rate
+                lrs.append(self.get_lr(self.optimizer))
+                avg_loss += total_loss.item()
 
             self.writer.add_scalar("lr", self.get_lr(self.optimizer), epoch + 1)
 
@@ -159,11 +206,11 @@ class MammoLearner:
                 "train_acc", correct / float(total), self.epoch_global
             )
 
-            acc, kappa, roc = self.local_valid(self.val_loader)
+            acc, kappa, roc, val_loss = self.local_valid_multiview(self.val_loader)
 
-            if len(self.acc_values) == 0:
-                self.save_model()
-            elif acc >= max(self.acc_values):
+            self.sched.step(val_loss)
+
+            if len(self.acc_values) == 0 or acc >= max(self.acc_values):
                 self.save_model()
             self.roc_values.append(roc)
             self.acc_values.append(acc)
@@ -237,9 +284,7 @@ class MammoLearner:
 
             acc, kappa, roc = self.local_valid(self.val_loader)
 
-            if len(self.acc_values) == 0:
-                self.save_model()
-            elif acc >= max(self.acc_values):
+            if len(self.acc_values) == 0 or acc >= max(self.acc_values):
                 self.save_model()
             self.roc_values.append(roc)
             self.acc_values.append(acc)
@@ -298,3 +343,54 @@ class MammoLearner:
         # Retorna os valores principais para o fluxo de salvamento do learner
         roc_val = metrics.get("roc_auc", 0.0)
         return metrics["acc"], metrics["kappa"], roc_val
+
+    def local_valid_multiview(
+        self, valid_loader, return_probs_only: bool = False, is_final: bool = False
+    ):
+        if not valid_loader:
+            return None
+        self.model.eval()
+
+        # Instancia o rastreador de métricas
+        tracker = MetricsTracker(num_classes=self.num_classes)
+        val_avg_loss = 0.0
+
+        with torch.no_grad():
+            for batch_idx, (inputs_cc, inputs_mlo, label) in enumerate(valid_loader):
+                inputs_cc, inputs_mlo, labels = (
+                    inputs_cc.float().to(self.device),
+                    inputs_mlo.float().to(self.device),
+                    label.float().to(self.device),
+                )
+
+                labels = labels.view(-1).long()
+
+                outputs = self.model(inputs_cc, inputs_mlo)
+
+                validation_loss = self.criterion(outputs, labels)
+                val_avg_loss += validation_loss.item()
+
+                outputs_soft = torch.softmax(outputs, dim=1)
+                probs = outputs_soft.detach().cpu().numpy()
+                _, _pred_label = torch.max(outputs_soft.data, 1)
+
+                # Atualiza os dados no tracker
+                tracker.update(inputs_cc, labels, probs, _pred_label)
+
+        val_loss = val_avg_loss / len(valid_loader)
+        # Loga a loss média no TensorBoard
+        self.writer.add_scalar("val_loss", val_loss, self.epoch_global)
+
+        if return_probs_only:
+            return tracker.return_probs
+
+        # Computa e exibe as métricas
+        metrics = tracker.compute_metrics()
+        tracker.print_report(metrics)
+
+        if is_final:
+            tracker.plot_final_reports(self.roc_values, self.acc_values)
+
+        # Retorna os valores principais para o fluxo de salvamento do learner
+        roc_val = metrics.get("roc_auc", 0.0)
+        return metrics["acc"], metrics["kappa"], roc_val, val_loss

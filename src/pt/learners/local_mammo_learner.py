@@ -108,7 +108,7 @@ class MammoLearner():
 
     def train_multiview(self):
 
-        self.criterion = torch.nn.BCELoss()
+        self.criterion = nn.CrossEntropyLoss()
         self.build_model()
         self.model = self.model.to(self.device)
         self.build_optimizer()

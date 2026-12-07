@@ -115,7 +115,11 @@ def _shift_mask(
             (~valid_windows).unsqueeze(1).expand(-1, window_size * window_size, -1)
         )
         padding_mask = padding_mask.masked_fill(padding_mask, -100.0).to(dtype)
-        region_mask += padding_mask
+        # Correção: atribui diretamente se region_mask for None
+        if region_mask is None:
+            region_mask = padding_mask
+        else:
+            region_mask = region_mask + padding_mask
 
     return region_mask
 

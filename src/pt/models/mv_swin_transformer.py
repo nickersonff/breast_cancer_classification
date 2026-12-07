@@ -20,7 +20,6 @@ from torch.nn import (
     MultiheadAttention,
     Parameter,
     Sequential,
-    Sigmoid,
 )
 from torchvision.models import Swin_T_Weights, swin_t
 
@@ -84,7 +83,6 @@ class MVSwinTransformer(Module):
             Dropout(dropout),
             Linear(256, num_classes),
         )
-        self.act = Sigmoid()
 
     def _encode(self, image: Tensor) -> Tensor:
         if image.ndim != 4:
@@ -111,4 +109,4 @@ class MVSwinTransformer(Module):
         cc_tokens, mlo_tokens = self.fusion(self._encode(cc), self._encode(mlo_view))
         cc_embedding = self.norm(cc_tokens.mean(dim=1))
         mlo_embedding = self.norm(mlo_tokens.mean(dim=1))
-        return self.act(self.head(cat((cc_embedding, mlo_embedding), dim=1)))
+        return self.head(cat((cc_embedding, mlo_embedding), dim=1))

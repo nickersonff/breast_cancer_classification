@@ -173,7 +173,7 @@ class MammoLearner:
             lrs = []
             avg_loss = 0.0
             correct, total = 0, 0
-            for inputs_cc, inputs_mlo, labels in self.train_loader:
+            for i, (inputs_cc, inputs_mlo, labels) in enumerate(self.train_loader):
                 inputs_cc = inputs_cc.float().to(self.device)
                 inputs_mlo = inputs_mlo.float().to(self.device)
                 labels = labels.long().to(self.device)

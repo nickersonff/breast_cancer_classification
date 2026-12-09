@@ -6,7 +6,7 @@ hyperparameters:
   aggregation_epochs: 60
   batch_size: 16
   num_classes: 2
-  architecture: "resnet" # Options: "densenet", "efficientnet", "efficientnet_bilstm", "ensemble", "fccs-net", "faster-rcnn", "mv_swin_t", "resnet", "retinanet", "resnet50", "resnet152", "vgg", "yolo"
+  architecture: "fccs-net" # Options: "densenet", "efficientnet", "efficientnet_bilstm", "ensemble", "fccs-net", "faster-rcnn", "mv_swin_t", "resnet", "retinanet", "resnet50", "resnet152", "vgg", "yolo"
   num_pipelines: 25
   preprocess: False
   task: "architecture" # Options: "preprocess", "pipelines", "architecture"

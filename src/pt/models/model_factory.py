@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from torch.nn import Dropout, Linear, Module, ReLU, Sequential
 from torchvision.models import (
     VGG,
@@ -32,30 +34,38 @@ class ModelFactory:
     """
 
     @staticmethod
-    def create_model(architecture: str, num_classes: int) -> Module:
+    def create_model(
+        architecture: str, num_classes: int, pretrained: bool = True
+    ) -> Module:
         arch = architecture.lower()
 
         # Mapeamento de arquiteturas para métodos privados de construção
-        registry = {
+        detector_registry: dict[str, Callable[[int, bool], Module]] = {
+            "faster-rcnn": ModelFactory._build_faster_rcnn,
+            "retinanet": ModelFactory._build_retinanet,
+            "yolo": ModelFactory._build_yolo,
+        }
+        registry: dict[str, Callable[[int], Module]] = {
             "densenet": ModelFactory._build_densenet,
             "efficientnet": ModelFactory._build_efficientnet,
             "efficientnet_bilstm": ModelFactory._build_efficientnet_bilstm,
             "ensemble": ModelFactory._build_ensemble,
             "fccs-net": ModelFactory._build_fccs_net,
-            "faster-rcnn": ModelFactory._build_faster_rcnn,
             "mv_swin_t": ModelFactory._build_mv_swin_t,
             "resnet": ModelFactory._build_resnet18,
-            "retinanet": ModelFactory._build_retinanet,
             "resnet50": ModelFactory._build_resnet50,
             "resnet152": ModelFactory._build_resnet152,
             "vgg": ModelFactory._build_vgg16,
-            "yolo": ModelFactory._build_yolo,
         }
 
-        if arch not in registry:
+        if arch not in registry and arch not in detector_registry:
             raise ValueError(
-                f"Arquitetura '{architecture}' não suportada. Escolha entre: {list(registry.keys())}"
+                f"Arquitetura '{architecture}' não suportada. Escolha entre: "
+                f"{[*registry, *detector_registry]}"
             )
+
+        if arch in detector_registry:
+            return detector_registry[arch](num_classes, pretrained)
 
         # Executa o método correspondente passando o número de classes
         return registry[arch](num_classes)
@@ -136,16 +146,16 @@ class ModelFactory:
         return ResNet18CBAM(num_classes=num_classes)
 
     @staticmethod
-    def _build_retinanet(num_classes: int) -> Module:
-        return RetinaNetClassifier(num_classes=num_classes)
+    def _build_retinanet(num_classes: int, pretrained: bool) -> Module:
+        return RetinaNetClassifier(num_classes=num_classes, pretrained=pretrained)
 
     @staticmethod
-    def _build_faster_rcnn(num_classes: int) -> Module:
-        return FasterRCNNClassifier(num_classes=num_classes)
+    def _build_faster_rcnn(num_classes: int, pretrained: bool) -> Module:
+        return FasterRCNNClassifier(num_classes=num_classes, pretrained=pretrained)
 
     @staticmethod
-    def _build_yolo(num_classes: int) -> Module:
-        return YOLOClassifier(num_classes=num_classes)
+    def _build_yolo(num_classes: int, pretrained: bool) -> Module:
+        return YOLOClassifier(num_classes=num_classes, pretrained=pretrained)
 
     @staticmethod
     def _build_ensemble(num_classes: int) -> Module:

@@ -70,7 +70,7 @@ def dicom_preprocess(dicom_file, save_prefix, norm="", filter="", size=224, man=
                 curr_img = cv2.bilateralFilter(curr_img, 5, 5 * 2, 5 / 2)
                 
             if "CLAHE" in filter:
-                curr_img = clahe(curr_img, size=8, clip=2.0)
+                curr_img = clahe(curr_img, size=32, clip=2.0)
                 
             if norm == "z-score":
                 #print('Usou z-score para padronizar!')

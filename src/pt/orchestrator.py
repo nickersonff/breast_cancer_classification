@@ -55,6 +55,10 @@ def _run_single_train(
     #return metrics
 
 def build_transforms():
+
+    IMAGENET_MEAN = [0.485, 0.456, 0.406]
+    IMAGENET_STD = [0.229, 0.224, 0.225]
+
     transform_train = T.Compose(
     [
         # Espera uma imagem já carregada em tensor no formato (C, H, W)
@@ -85,6 +89,7 @@ def build_transforms():
             ],
             p=0.15,
         ),
+        T.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
     ]
     )
 
@@ -92,6 +97,7 @@ def build_transforms():
     transform_valid = T.Compose(
         [
             T.ToDtype(torch.float32, scale=False),
+            T.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
         ]
     )
 
@@ -352,7 +358,7 @@ def architecture_pipeline(config: Dict= None):
     if config['hyperparameters'].get('preprocess', False):
         preprocess_db(out_path=debug_dataset_root, 
                       size=1024, 
-                      norm="z-score", 
+                      #norm="z-score", 
                       filter="CLAHE", 
                       datalist=debug_datalist, 
                       config=config)

@@ -4,11 +4,11 @@
 hyperparameters:
   lr: 0.0001
   aggregation_epochs: 60
-  batch_size: 8
+  batch_size: 16
   num_classes: 2
-  architecture: "mv_swin_t" # Options: "densenet", "efficientnet", "efficientnet_bilstm", "ensemble", "fccs-net", "faster-rcnn", "mv_swin_t", "resnet", "retinanet", "resnet50", "resnet152", "vgg", "yolo"
+  architecture: "resnet152" # Options: "densenet", "efficientnet", "efficientnet_bilstm", "ensemble", "fccs-net", "faster-rcnn", "mv_swin_t", "resnet", "retinanet", "resnet50", "resnet152", "vgg", "yolo"
   num_pipelines: 25
-  preprocess: False
+  preprocess: True
   task: "architecture" # Options: "preprocess", "pipelines", "architecture"
   n_folds: 5
   
@@ -65,7 +65,7 @@ dataset_config:
     - "siemens"
   group_birads: True
   undersample: True
-  usemultiview: True
+  usemultiview: False
 
 # ==============================================================================
 # AU-NET PECTORAL-MUSCLE SEGMENTATION

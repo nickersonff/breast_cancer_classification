@@ -37,7 +37,7 @@ def dicom_preprocess(dicom_file, save_prefix, norm="", filter="", size=224, man=
 
         dc_tags = ""
         curr_img = ds.pixel_array.astype(np.float32)
-        #curr_img = crop(curr_img)
+        curr_img = crop(curr_img)
         #merged = cv2.hconcat([cv2.flip(curr_img,1), curr_img]) 
         fabricante = True
 

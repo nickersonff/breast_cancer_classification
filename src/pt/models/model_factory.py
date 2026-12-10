@@ -24,7 +24,7 @@ from pt.models.detector_classifiers import (
 from pt.models.fccs_net import ResNet18CBAM
 from pt.models.mammo_efficientnet_bilstm import MammoEfficientNetBiLSTM
 from pt.models.mammo_ensemble import MammographyEnsemble
-from pt.models.mv_swin_transformer import MVSwinTransformer
+from pt.models.mv_swin_transformer2 import MVSwinTransformer
 from pt.utils.custom_fc import CustomFC
 
 
